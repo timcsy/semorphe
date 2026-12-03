@@ -317,6 +317,18 @@ for (const c of CASES) {
 }
 
 /**
+ * 🔴 **用到 `time(…)` 的程式，按執行前把頁面的時鐘釘在 0**（487，2026-12-03）。
+ *
+ * 學生按「執行」時 `time(0)` 是真的現在（`provider.ts` 的 `withHostTime`），每次都不同——那是對的
+ * （第 12 課〈猜數字〉要電腦每次想一個不一樣的數）。而這幾支驗的是「課文承諾的輸出」，那一份是**裁判**的：
+ * 判題時 `time(0)` 是 0。釘住 `Date.now` 讓執行拿到的也是 0，比對的就是同一份。
+ * ⚠️ 只對用到 `time(` 的程式釘——`Date.now` 停住會讓所有靠它量經過時間的東西不動，不要擴大範圍。
+ */
+async function pinJudgeClock(page: import('@playwright/test').Page, code: string): Promise<void> {
+  if (/\btime\s*\(/.test(code)) await page.clock.setFixedTime(0)
+}
+
+/**
  * 開一堂課——**走 `?lesson=`，不走目標選單**。
  *
  * 🔴 2026-08-28 之前這裡是 `freshApp` ＋ `selectTarget(c.target)`，
@@ -508,6 +520,7 @@ for (const c of CASES) {
       return Boolean(t) && Object.keys(t.slots ?? {}).length > 0
     }, undefined, { timeout: 30_000 })
 
+    await pinJudgeClock(page, c.code)
     await page.locator('#run-btn').click()
     // ⚠️ 這支測試不是在扮演一個學生——它在驗「課文承諾的輸出」
     await skipPredictionIfAsked(page)
@@ -547,6 +560,18 @@ for (const c of CASES) {
 
     if (c.stdout.trim() === '') return   // 沒有輸出可比的課（只閃燈／發聲），驗到這裡
 
+    // 🔴 **邊讀邊印的程式，回顯會插在期望輸出中間**（487：第 12 課〈猜數字〉是第一課「跟著做」就一問一答）
+    //    ——與下面〈參考解答〉那一支同一個處置：期望的每一行【照順序】出現過。沒有輸入的課照舊逐字比。
+    if (c.stdin.length > 0) {
+      const wanted = c.stdout.replace(/\n+$/, '').split('\n')
+      let matched = 0
+      for (const line of await programLines(page)) {
+        if (matched < wanted.length && line === wanted[matched]) matched++
+      }
+      expect(matched, `🔴 ${c.name} 跑出來的東西與 check.stdout 不符（照順序只對上 ${matched}/${wanted.length} 行）——\n${output}`).toBe(wanted.length)
+      return
+    }
+
     expect(
       output,
       `🔴 ${c.name} 跑出來的東西與 check.stdout 不符——` +
@@ -570,6 +595,7 @@ for (const c of CASES) {
         return Boolean(t) && Object.keys(t.slots ?? {}).length > 0
       }, undefined, { timeout: 30_000 })
 
+      await pinJudgeClock(page, ex.solution)
       await page.locator('#run-btn').click()
       await skipPredictionIfAsked(page)
       for (const line of ex.stdin) {
@@ -631,6 +657,7 @@ for (const c of CASES) {
         return Boolean(t) && Object.keys(t.slots ?? {}).length > 0
       }, undefined, { timeout: 30_000 })
 
+      await pinJudgeClock(page, dg.solution)
       await page.locator('#run-btn').click()
       await skipPredictionIfAsked(page)
       for (const line of dg.stdin) {
