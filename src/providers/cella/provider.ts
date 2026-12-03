@@ -37,6 +37,25 @@ export function readsInput(json: unknown): boolean {
 }
 
 /**
+ * **學生按「執行」時，`time(0)` 是現在的時間（秒）**——判題（`check`）不走這裡，照舊是 Cella 的 0（判決的前提 `environment:time.now`）。
+ *
+ * 🔴 為什麼要有它（487，2026-12-03 在真的瀏覽器量到）：6c 拿掉 JS 直譯器之後執行也走 Cella，而 Cella 的 `time()` 一律回 0
+ *    ⟹ `srand(time(0)); rand() % 100 + 1` 在網頁上每次都是 84，第 12 課「每次都不一樣」不成立。
+ * ⚠️ **暫時的**：cella 12-03 答應在程式 JSON 加 `env: { timeNow }`（cella-lang／cfamily／cpp 下一版）；升上去之後改成傳那一格、刪掉這支。
+ *    只換「引數是空指標常數 0」的那一種（`cpp:time` 只認 `time(0)`）：`time(&t)` 還要寫進 `*t`，換成字面值會把那一寫丟掉。
+ */
+export function withHostTime(json: unknown, nowSec: number): unknown {
+  if (Array.isArray(json)) return json.map((x) => withHostTime(x, nowSec))
+  if (!json || typeof json !== 'object') return json
+  const o = json as Record<string, unknown>
+  const args = o.args as { k?: string; v?: unknown }[] | undefined
+  if (o.k === 'eCall' && o.f === 'time' && args?.length === 1 && args[0]?.k === 'eNum' && Number(args[0].v) === 0) {
+    return { k: 'eNum', n: o.n, v: nowSec }
+  }
+  return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, withHostTime(v, nowSec)]))
+}
+
+/**
  * 有 `<id>/stmt` 標籤的那些 id——運算式敘述（`exprStmt`）的外殼。Cella 停在那個 `sExpr` 上，而不是裡面的運算式。
  * ⚠️ 只收這一種（spec 185 逐一量的）：其他帶後綴的標籤（`<id>/init`、`<id>/lhs`……）設成中斷點，
  *    Cella 會停在一個與那一行不相干、或拿不到呼叫框的位置——變數面板是空的。
@@ -248,9 +267,11 @@ export function createCellaProvider(makeWorker: () => Worker): Provider {
       return st === 'unavailable' ? { declined: 'Cella 的除錯模組無法使用' } : { declined: 'Cella 的除錯模組還在準備', pending: true }
     }
     const id = ++sid
-    const s = new CellaSession(id, send, f.program)
+    // 執行時 time(0) 用真實時間（判題的 check 不換）——見 withHostTime
+    const program = withHostTime(f.program, Math.floor(Date.now() / 1000))
+    const s = new CellaSession(id, send, program)
     sessions.set(id, s)
-    send({ kind: 'dap-open', sid: id, branch: f.branch, program: f.program, maxSteps: options.maxSteps })
+    send({ kind: 'dap-open', sid: id, branch: f.branch, program, maxSteps: options.maxSteps })
     return s
   }
 

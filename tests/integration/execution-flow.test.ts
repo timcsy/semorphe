@@ -50,6 +50,20 @@ describe('執行流程（Cella 工作階段）', () => {
     expect(out()).toBe('Hello, World!')
   })
 
+  it('🔴 執行時 time(0) 是真實時間、判題照舊是 0（487：網頁上 srand(time(0)) 每次都是同一個數，第 12 課的遊戲不成立）', async () => {
+    const code = '#include <iostream>\n#include <ctime>\nusing namespace std;\nint main() {\n  cout << time(0);\n  return 0;\n}\n'
+    const tree = lift(code)
+    const { s, out } = openCella(p, tree)
+    const before = Math.floor(Date.now() / 1000)
+    expect(await s.launch(tree, { stopOnEntry: false })).toEqual({ kind: 'ended' })
+    const t = Number(out())
+    expect(t, `執行印出的是 ${out()}`).toBeGreaterThanOrEqual(before)
+    expect(t).toBeLessThanOrEqual(Math.floor(Date.now() / 1000))
+    // 判題（check）不換：裁判的答案要固定，第 12 課的裁判靠它
+    const v = await runCella(code)
+    expect(v.out).toBe('0')
+  }, 120_000)
+
   it('宣告變數後印出', async () => {
     const tree = lift(H + 'int main() {\n  int x = 42;\n  cout << x;\n  return 0;\n}\n')
     const { s, out } = openCella(p, tree)

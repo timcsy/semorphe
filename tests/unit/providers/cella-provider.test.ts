@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll } from 'vitest'
 import { Parser, Language } from 'web-tree-sitter'
 import { registerCppLanguage } from '../../../src/languages/cpp/generators'
 import { createTestLifter } from '../../helpers/setup-lifter'
-import { createCellaProvider, readsInput } from '../../../src/providers/cella/provider'
+import { createCellaProvider, readsInput, withHostTime } from '../../../src/providers/cella/provider'
 import type { WorkerReply, WorkerRequest } from '../../../src/providers/cella/worker'
 import type { SemanticNode } from '../../../src/core/types'
 import { createNode } from '../../../src/core/semantic-tree'
@@ -122,5 +122,20 @@ describe('Cella 提供者', () => {
     void p.check!({ tree: bodyOnly, targetId: 'cpp', styleId: 'apcs', skeletonId: 'main', input: '' })
     const items = (sent[0] as Extract<WorkerRequest, { kind: 'check' }>).program as { items: { k: string; f?: { name: string } }[] }
     expect(items.items.map((i) => i.f?.name).filter(Boolean)).toEqual(['main'])
+  })
+})
+
+describe('withHostTime（487：執行時 time(0) 用真實時間）', () => {
+  it('★ time(0) 換成那個秒數，標籤留著（停點、錯誤位置對得回節點）', () => {
+    const p = { items: [{ k: 'eCall', n: 't1', f: 'time', args: [{ k: 'eNum', n: 't1/arg', v: 0 }] }] }
+    expect(withHostTime(p, 1764741000)).toEqual({ items: [{ k: 'eNum', n: 't1', v: 1764741000 }] })
+  })
+  it('🔴 time(&t) 不換——它還要寫進 *t，換成字面值會把那一寫丟掉', () => {
+    const p = { k: 'eCall', n: 't2', f: 'time', args: [{ k: 'eAddr', n: 'a', a: { k: 'eVar', n: 'v', x: 't' } }] }
+    expect(withHostTime(p, 5)).toEqual(p)
+  })
+  it('★ 別的函式（不叫 time 的）不動', () => {
+    const p = { k: 'eCall', n: 'r', f: 'rand', args: [] }
+    expect(withHostTime(p, 5)).toEqual(p)
   })
 })
